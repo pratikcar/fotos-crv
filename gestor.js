@@ -211,7 +211,7 @@
     st.patioAberto = l.loteId;
     $('seletorPatios').classList.add('oculto');
     const pp = $('painelPatio'); pp.classList.remove('oculto');
-    if (mudou) { st.filtro = null; st.busca = ''; st.soDificil = false; fecharGaveta(); vazio(pp, 'Carregando ' + l.patio + '…'); }
+    if (mudou) { st.filtro = null; st.busca = ''; st.soDificil = false; st.dia = ''; fecharGaveta(); vazio(pp, 'Carregando ' + l.patio + '…'); }
     let vs, fotos;
     try {
       vs = await api('veiculosLote', { loteId: l.loteId });
@@ -325,6 +325,17 @@
     selCat.value = st.cat || '';
     selCat.addEventListener('change', function () { st.cat = selCat.value; desenhar(); });
     bt.appendChild(selCat);
+    // filtro: dia em que as fotos foram tiradas
+    const contDia = {};
+    vs.forEach(function (v) { (v.diasFotos || []).forEach(function (d) { contDia[d] = (contDia[d] || 0) + 1; }); });
+    const dias = Object.keys(contDia).sort().reverse();
+    if (st.dia && !contDia[st.dia]) st.dia = '';
+    const selDia = el('select', 'filtro-dia'); selDia.setAttribute('aria-label', 'Dia da foto');
+    const op0 = el('option', null, dias.length ? 'Fotos de todos os dias' : 'Nenhuma foto ainda'); op0.value = ''; selDia.appendChild(op0);
+    dias.forEach(function (d) { const op = el('option', null, 'Fotos de ' + dataBR(d) + ' (' + plural(contDia[d], 'NRO', 'NROs') + ')'); op.value = d; selDia.appendChild(op); });
+    selDia.value = st.dia || ''; selDia.disabled = !dias.length;
+    selDia.addEventListener('change', function () { st.dia = selDia.value; desenhar(); });
+    bt.appendChild(selDia);
     const contagem = el('span', 'contagem'); bt.appendChild(contagem);
     pp.appendChild(bt);
     st.ordem = st.ordem || { col: 'nro', dir: 1 };
@@ -370,6 +381,7 @@
         const k = situacao(v);
         if (st.filtro !== 'todos' && k !== st.filtro) return;
         if (st.filtro === 'fotografado' && st.soDificil && !v.dificil) return;
+        if (st.dia && (v.diasFotos || []).indexOf(st.dia) < 0) return;
         if (st.cat && v.categoria !== st.cat) return;
         if (q && norm(v.nro + ' ' + v.placa + ' ' + v.modelo + ' ' + v.cor).indexOf(q) < 0) return;
         n++;
@@ -390,10 +402,14 @@
       });
       const NOMEF = { pendente: 'Pendentes', fotografado: 'Fotografados', bloq: 'NÃO DESTINAR', fora: 'Fora da lista', todos: 'Todos' };
       contagem.textContent = 'Mostrando ' + plural(n, 'veículo', 'veículos');
-      if (st.filtro !== 'todos' || st.cat) {
-        const chip = botao('btn pequeno chip-filtro', 'x', 'Filtro: ' + (st.filtro !== 'todos' ? NOMEF[st.filtro] : '') + (st.filtro !== 'todos' && st.cat ? ' · ' : '') + (st.cat ? CAT[st.cat] : ''));
+      if (st.filtro !== 'todos' || st.cat || st.dia) {
+        const partes = [];
+        if (st.filtro !== 'todos') partes.push(NOMEF[st.filtro]);
+        if (st.cat) partes.push(CAT[st.cat]);
+        if (st.dia) partes.push('fotos de ' + dataBR(st.dia));
+        const chip = botao('btn pequeno chip-filtro', 'x', 'Filtro: ' + partes.join(' · '));
         chip.title = 'Limpar filtro';
-        chip.addEventListener('click', function () { st.filtro = 'todos'; st.cat = ''; selCat.value = ''; kpis.querySelectorAll('.kpi[data-filtro]').forEach(function (x) { x.classList.toggle('ativo', x.dataset.filtro === 'todos'); }); desenhar(); });
+        chip.addEventListener('click', function () { st.filtro = 'todos'; st.cat = ''; selCat.value = ''; st.dia = ''; selDia.value = ''; kpis.querySelectorAll('.kpi[data-filtro]').forEach(function (x) { x.classList.toggle('ativo', x.dataset.filtro === 'todos'); }); desenhar(); });
         contagem.appendChild(document.createTextNode(' ')); contagem.appendChild(chip);
       }
       const nDif = vs.filter(function (v) { return v.dificil && situacao(v) === 'fotografado'; }).length;
@@ -488,6 +504,12 @@
         legenda.textContent = '';
         legenda.appendChild(el('b', null, (ordem === 0 ? 'Veículo' : ordem === 1 ? 'Placa' : ordem === 2 ? 'Placa descaracterizada' : 'Extra') + ' · foto ' + (fs.indexOf(f) + 1) + ' de ' + fs.length));
         const tb = el('span', 'tag ' + (f.baixada ? '' : 'azul')); tb.appendChild(ic(f.baixada ? 'check' : 'download')); tb.appendChild(document.createTextNode(f.baixada ? 'Já baixada' : 'Nova')); legenda.appendChild(tb);
+        if (f.tiradaEm) {
+          const qd = el('div', 'quando-foto'); qd.appendChild(ic('foto', 'p'));
+          let txt = ' Tirada em ' + dataHoraBR(f.tiradaEm);
+          if (f.enviadaEm && new Date(f.enviadaEm) - new Date(f.tiradaEm) > 5 * 60000) txt += ' · enviada em ' + dataHoraBR(f.enviadaEm);
+          qd.appendChild(document.createTextNode(txt)); legenda.appendChild(qd);
+        }
         legenda.appendChild(el('span', 'suave', nome + ' · clique na foto para ampliar'));
         grande.src = st.minis[f.uuid] || '';
         grande.onclick = function () { api('miniatura', { uuid: f.uuid, grande: true }).then(function (m) { ampliar('data:' + m.tipo + ';base64,' + m.base64); }).catch(function (e) { alert(e.message); }); };
@@ -510,7 +532,7 @@
         img.addEventListener('click', function () { selecionar(f); });
         const fig = el('figure', 'mini-fig'); fig.appendChild(img);
         const ord = Number((/_(\d+)/.exec(String(f.caminho).split('/').pop()) || [])[1] || 0) - 1;
-        fig.appendChild(el('figcaption', null, ord === 0 ? 'Veículo' : ord === 1 ? 'Placa' : ord === 2 ? 'Descaract.' : 'Extra'));
+        fig.appendChild(el('figcaption', null, (ord === 0 ? 'Veículo' : ord === 1 ? 'Placa' : ord === 2 ? 'Descaract.' : 'Extra') + (f.tiradaEm ? ' · ' + horaBR(f.tiradaEm) : '')));
         tira.appendChild(fig);
         const pronto = function (src) { img.src = src; if (st.fotoSel === f.uuid) grande.src = src; };
         if (st.minis[f.uuid]) pronto(st.minis[f.uuid]);
@@ -820,16 +842,27 @@
 
   function nomeSeguro(s) { return String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'sem-nome'; }
   function caminhoSeguro(c) { return String(c).split('/').map(function (p) { return p === '..' || p === '.' ? '_' : nomeSeguro(p); }).join('/'); }
+  function dataBR(d) { const p = String(d).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : d; }
+  function dataHoraBR(iso) {
+    const t = new Date(iso); if (isNaN(t.getTime())) return '';
+    return t.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) + ' às ' + t.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+  }
+  function horaBR(iso) { const t = new Date(iso); return isNaN(t.getTime()) ? '' : t.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }); }
   function csvResumo(vs) {
     const esc = function (v) {
       let s = String(v === undefined || v === null ? '' : v);
       if (/^[=+\-@]/.test(s)) s = "'" + s; // evita fórmula ao abrir no Excel
       return '"' + s.replace(/"/g, '""') + '"';
     };
-    const linhas = [['NRO', 'Categoria', 'Placa', 'UF', 'Modelo', 'Cor', 'Chassi', 'Situação', 'Fotos', 'Apagadas/substituídas pelo campo', 'Difícil acesso', 'Marcado à mão'].map(esc).join(';')];
+    const porNro = (st.ctx && st.ctx.fotosPorNro) || {};
+    const extremos = function (nro) {
+      const ts = (porNro[nro] || []).map(function (f) { return f.tiradaEm; }).filter(Boolean).sort();
+      return ts.length ? [dataHoraBR(ts[0]), dataHoraBR(ts[ts.length - 1])] : ['', ''];
+    };
+    const linhas = [['NRO', 'Categoria', 'Placa', 'UF', 'Modelo', 'Cor', 'Chassi', 'Situação', 'Fotos', 'Apagadas/substituídas pelo campo', 'Difícil acesso', 'Marcado à mão', 'Primeira foto', 'Última foto'].map(esc).join(';')];
     vs.slice().sort(function (a, b) { return Number(a.nro) - Number(b.nro); }).forEach(function (v) {
       const sit = v.naoDestinar ? 'NÃO DESTINAR' : (v.foraDaLista ? 'fora da lista' : v.status);
-      linhas.push([v.nro, v.categoria, v.placa, v.uf, v.modelo, v.cor, v.chassi, sit, v.fotos, v.apagadasCampo || 0, v.dificil ? ('sim' + (v.dificilMotivo ? ' - ' + v.dificilMotivo : '')) : '', v.marcacao ? 'sim' : ''].map(esc).join(';'));
+      linhas.push([v.nro, v.categoria, v.placa, v.uf, v.modelo, v.cor, v.chassi, sit, v.fotos, v.apagadasCampo || 0, v.dificil ? ('sim' + (v.dificilMotivo ? ' - ' + v.dificilMotivo : '')) : '', v.marcacao ? 'sim' : ''].concat(extremos(v.nro)).map(esc).join(';'));
     });
     return '﻿' + linhas.join('\r\n');
   }

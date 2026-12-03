@@ -59,6 +59,9 @@
     });
   }
   function plural(n, um, varios) { return n + ' ' + (n === 1 ? um : varios); }
+  function dataHora(iso) {
+    try { const t = new Date(iso); return t.toLocaleDateString('pt-BR') + ' ' + t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+  }
   function hora(iso) {
     try { return new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
   }
@@ -626,7 +629,7 @@
     boxL.textContent = ''; $('galeriaAviso').textContent = '';
     $('tituloLocais').classList.toggle('oculto', !fila.length);
     fila.forEach(function (f, i) {
-      const r = cartaoFoto(URL.createObjectURL(f.blob), tipoFoto(i) + ' · ' + hora(f.tiradaEm));
+      const r = cartaoFoto(URL.createObjectURL(f.blob), tipoFoto(i) + ' · ' + dataHora(f.tiradaEm));
       r.cartao.classList.add(f.travada ? 'falhou' : 'aguardando');
       const t = el('span', 'tag ' + (f.travada ? 'vermelho' : 'amarelo'));
       t.appendChild(ic(f.travada ? 'alerta' : 'upload'));
@@ -659,7 +662,7 @@
     if (!enviadas.length && !fila.length) $('galeriaAviso').textContent = 'Nenhuma foto deste NRO.';
     enviadas.forEach(function (f) {
       const ordem = Number((/_(\d+)/.exec(f.nome) || [])[1] || 0) - 1;
-      const r = cartaoFoto(null, tipoFoto(ordem) + ' · ' + hora(f.tiradaEm));
+      const r = cartaoFoto(null, tipoFoto(ordem) + ' · ' + dataHora(f.tiradaEm));
       const te = el('span', 'tag verde'); te.appendChild(ic('check')); te.appendChild(document.createTextNode('Enviada')); r.cartao.appendChild(te);
       boxE.appendChild(r.cartao);
       if (st.minis[f.uuid]) r.img.src = st.minis[f.uuid];
