@@ -737,3 +737,10 @@ html { scrollbar-gutter: stable; }
 .td-data { white-space: nowrap; line-height: 1.25; }
 .td-data .d { font-weight: 600; }
 .td-data .h { font-size: 13px; color: var(--suave); }
+/* v1.3.0: adicionar fotos do computador */
+.previa-upload { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.mini-up { margin: 0; width: 96px; text-align: center; font-size: 11px; color: var(--suave); }
+.mini-up img { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; border: 2px solid var(--borda); display: block; }
+.mini-up.enviando img { border-color: var(--primaria); opacity: .6; }
+.mini-up.ok img { border-color: var(--verde); }
+.mini-up.erro img { border-color: #dc2626; }

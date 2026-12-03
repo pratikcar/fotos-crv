@@ -526,6 +526,7 @@
         legenda.textContent = '';
         legenda.appendChild(el('b', null, (ordem === 0 ? 'Veículo' : ordem === 1 ? 'Placa' : ordem === 2 ? 'Placa descaracterizada' : 'Extra') + ' · foto ' + (fs.indexOf(f) + 1) + ' de ' + fs.length));
         const tb = el('span', 'tag ' + (f.baixada ? '' : 'azul')); tb.appendChild(ic(f.baixada ? 'check' : 'download')); tb.appendChild(document.createTextNode(f.baixada ? 'Já baixada' : 'Nova')); legenda.appendChild(tb);
+        if (f.daGestao) { const tg = el('span', 'tag'); tg.appendChild(ic('upload')); tg.appendChild(document.createTextNode('Enviada pela gestão')); legenda.appendChild(tg); }
         if (f.tiradaEm) {
           const qd = el('div', 'quando-foto'); qd.appendChild(ic('foto', 'p'));
           let txt = ' Tirada em ' + dataHoraBR(f.tiradaEm);
@@ -581,10 +582,14 @@
       });
       av.appendChild(bDf);
     }
-    if (ehAdmin() && !v.naoDestinar && !v.foraDaLista) {
+    if (!v.naoDestinar) {
+      const bAd = botao('btn pequeno cinza', 'upload', 'Adicionar fotos do computador');
+      bAd.addEventListener('click', function () { formAdicionarFotos(areaV, l, v); });
+      av.appendChild(bAd);
+    }
+    if (!v.naoDestinar && !v.foraDaLista) {
       const paraFoto = situacao(v) !== 'fotografado';
       const bMs = botao('btn pequeno cinza', paraFoto ? 'check' : 'pendente', paraFoto ? 'Marcar como fotografado' : 'Voltar para pendente');
-      bMs.title = 'Só administrador';
       bMs.addEventListener('click', async function () {
         const txt = paraFoto
           ? 'O NRO ' + v.nro + ' passa para Fotografados mesmo ' + (fs.length ? 'com as fotos que tem.' : 'sem fotos.')
@@ -632,6 +637,111 @@
       } catch (e) { msg.className = 'erro'; msg.textContent = e.message; b.disabled = false; }
     });
     area.appendChild(p); i.focus();
+  }
+
+  // ---------- adicionar fotos de uma pasta do computador ----------
+  // data da foto: EXIF (DateTimeOriginal, gravado pela câmera) ou, sem EXIF, a data do arquivo
+  async function dataExif(file) {
+    try {
+      const buf = await file.slice(0, 256 * 1024).arrayBuffer();
+      const dv = new DataView(buf);
+      if (dv.getUint16(0) !== 0xFFD8) return null;
+      let p = 2;
+      while (p + 4 < dv.byteLength) {
+        const marca = dv.getUint16(p), tam = dv.getUint16(p + 2);
+        if (marca === 0xFFE1 && dv.getUint32(p + 4) === 0x45786966) { // "Exif"
+          const t = p + 10, le = dv.getUint16(t) === 0x4949;
+          const u16 = function (o) { return dv.getUint16(t + o, le); }, u32 = function (o) { return dv.getUint32(t + o, le); };
+          const tag = function (ifd, alvo) {
+            const n = u16(ifd);
+            for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (u16(e) === alvo) return e; }
+            return -1;
+          };
+          const ler = function (e) {
+            if (e < 0) return null;
+            const n = u32(e + 4), off = n > 4 ? u32(e + 8) : e + 8;
+            let txt = ''; for (let i = 0; i < Math.min(n, 19); i++) txt += String.fromCharCode(dv.getUint8(t + off + i));
+            const m = txt.match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/);
+            return m ? new Date(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + m[6] + '-03:00') : null; // hora de Brasília
+          };
+          const ifd0 = u32(4);
+          const ptr = tag(ifd0, 0x8769);
+          const d = (ptr >= 0 ? ler(tag(u32(ptr + 8), 0x9003)) : null) || ler(tag(ifd0, 0x0132));
+          return d && !isNaN(d.getTime()) ? d : null;
+        }
+        if ((marca & 0xFF00) !== 0xFF00) break;
+        p += 2 + tam;
+      }
+    } catch (e) { /* sem EXIF */ }
+    return null;
+  }
+  async function reduzirFoto(file) {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const esc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * esc); c.height = Math.round(bmp.height * esc);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    if (bmp.close) bmp.close();
+    return await new Promise(function (ok, falha) { c.toBlob(function (b) { b ? ok(b) : falha(new Error('falha ao gerar JPEG')); }, 'image/jpeg', 0.82); });
+  }
+  function formAdicionarFotos(area, l, v) {
+    area.textContent = '';
+    const box = el('div', 'painel-baixar');
+    box.appendChild(el('h3', null, 'Adicionar fotos ao NRO ' + v.nro));
+    box.appendChild(el('p', 'suave', 'Escolha uma ou várias fotos de qualquer pasta. Elas entram como fotos do NRO (vão no .zip e aparecem no campo). A data usada é a gravada pela câmera na foto; sem ela, a data do arquivo.'));
+    const inp = el('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true; inp.className = 'oculto';
+    box.appendChild(inp);
+    const bEsc = botao('btn pequeno', 'arquivo', 'Escolher fotos…'); box.appendChild(bEsc);
+    const lista = el('div', 'previa-upload'); box.appendChild(lista);
+    const acoes = el('div', 'linha-btns'); box.appendChild(acoes);
+    const msg = el('div', 'suave'); box.appendChild(msg);
+    area.appendChild(box);
+    let itens = [];
+    bEsc.addEventListener('click', function () { inp.click(); });
+    inp.addEventListener('change', async function () {
+      const arqs = Array.prototype.slice.call(inp.files || []).filter(function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|webp)$/i.test(f.name); });
+      if (!arqs.length) return;
+      if (arqs.length > 30) { alert('Escolha no máximo 30 fotos por vez.'); return; }
+      lista.textContent = ''; acoes.textContent = ''; msg.textContent = 'Lendo ' + plural(arqs.length, 'foto', 'fotos') + '…';
+      itens = [];
+      for (const f of arqs) {
+        const d = (await dataExif(f)) || new Date(f.lastModified || Date.now());
+        const it = { arquivo: f, data: d, url: URL.createObjectURL(f) };
+        itens.push(it);
+        const fig = el('figure', 'mini-up');
+        const im = el('img'); im.src = it.url; im.alt = f.name; fig.appendChild(im);
+        fig.appendChild(el('figcaption', null, dataHoraBR(d.toISOString())));
+        it.fig = fig; lista.appendChild(fig);
+      }
+      msg.textContent = '';
+      const bEnv = botao('btn pequeno verde', 'upload', 'Enviar ' + plural(itens.length, 'foto', 'fotos'));
+      const bCanc = botao('btn pequeno cinza', 'x', 'Cancelar');
+      bCanc.addEventListener('click', function () { area.textContent = ''; });
+      acoes.appendChild(bEnv); acoes.appendChild(bCanc);
+      bEnv.addEventListener('click', async function () {
+        bEnv.disabled = true; bCanc.disabled = true; bEsc.disabled = true;
+        let ok = 0, falhas = 0;
+        for (let i = 0; i < itens.length; i++) {
+          const it = itens[i];
+          msg.textContent = 'Enviando ' + (i + 1) + ' de ' + itens.length + '…';
+          it.fig.classList.add('enviando');
+          try {
+            const blob = await reduzirFoto(it.arquivo);
+            await api('enviarFoto', {
+              uuid: crypto.randomUUID(), loteId: l.loteId, nro: v.nro, categoria: v.categoria, origem: 'gestao',
+              tiradaEm: it.data.toISOString(), imagem: await N.blobParaBase64(blob), sha256: await N.shaBlob(blob)
+            });
+            ok++; it.fig.classList.remove('enviando'); it.fig.classList.add('ok');
+          } catch (e) {
+            falhas++; it.fig.classList.remove('enviando'); it.fig.classList.add('erro'); it.fig.title = e.message;
+          }
+        }
+        msg.textContent = '';
+        toast(plural(ok, 'foto enviada', 'fotos enviadas') + ' para o NRO ' + v.nro + (falhas ? ' · ' + falhas + ' com erro' : ''));
+        if (falhas) { msg.textContent = falhas + ' foto(s) não foram enviadas (passe o mouse na foto com borda vermelha para ver o motivo).'; bCanc.disabled = false; }
+        if (ok) recarregarPatio();
+      });
+    });
+    inp.click();
   }
 
   function formEditarVeiculo(area, v) {
