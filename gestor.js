@@ -220,6 +220,17 @@
     if (st.patioAberto !== l.loteId) return;
     st.ctx = { l: l, vs: vs, fotosPorNro: {} };
     fotos.forEach(function (f) { const nro = String(f.caminho).split('/')[3]; (st.ctx.fotosPorNro[nro] = st.ctx.fotosPorNro[nro] || []).push(f); });
+    // dias das fotos calculados aqui (horário de Brasília), a partir da hora em que cada foto foi tirada
+    const diaSP = function (iso) {
+      const t = new Date(iso); if (isNaN(t.getTime())) return '';
+      return t.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); // AAAA-MM-DD
+    };
+    vs.forEach(function (v) {
+      const ds = {};
+      (st.ctx.fotosPorNro[v.nro] || []).forEach(function (f) { const d = diaSP(f.tiradaEm); if (d) ds[d] = true; });
+      (v.diasFotos || []).forEach(function (d) { if (/^\d{4}-\d{2}-\d{2}$/.test(d)) ds[d] = true; });
+      v.diasFotos = Object.keys(ds).sort();
+    });
     pp.textContent = '';
 
     // linha fina do pátio escolhido (a lista de pátios fica escondida)
@@ -351,7 +362,7 @@
     function desenhar() {
       tab.textContent = '';
       const cab = el('tr');
-      const COLS = [['nro', 'NRO'], ['placa', 'Placa'], ['modelo', 'Veículo'], ['categoria', 'Categoria'], ['fotos', 'Fotos'], ['sit', 'Situação']];
+      const COLS = [['nro', 'NRO'], ['placa', 'Placa'], ['modelo', 'Veículo'], ['categoria', 'Categoria'], ['fotos', 'Fotos'], ['data', 'Data da foto'], ['sit', 'Situação']];
       COLS.forEach(function (c) {
         const th = el('th'); const b = el('button', null, c[1]);
         if (st.ordem.col === c[0]) { b.appendChild(document.createTextNode(st.ordem.dir > 0 ? ' ▲' : ' ▼')); th.setAttribute('aria-sort', st.ordem.dir > 0 ? 'ascending' : 'descending'); }
@@ -364,12 +375,18 @@
       tab.appendChild(cab);
       const q = norm(busca.value.trim());
       const nf = function (v) { return (st.ctx.fotosPorNro[v.nro] || []).length; };
+      // hora da foto mais recente do NRO (ISO), para a coluna "Data da foto"
+      const ultimaFoto = function (v) {
+        const ts = (st.ctx.fotosPorNro[v.nro] || []).map(function (f) { return f.tiradaEm; }).filter(function (t) { return t && !isNaN(new Date(t).getTime()); });
+        return ts.length ? ts.map(function (t) { return new Date(t).toISOString(); }).sort().pop() : '';
+      };
       const ORD_SIT = { pendente: 0, fora: 1, fotografado: 2, bloq: 3 };
       const chave = function (v) {
         const c = st.ordem.col;
         if (c === 'nro') return Number(v.nro);
         if (c === 'fotos') return nf(v);
         if (c === 'sit') return ORD_SIT[situacao(v)];
+        if (c === 'data') return ultimaFoto(v) || (st.ordem.dir > 0 ? '9' : ''); // sem foto vai para o fim
         return norm(v[c]);
       };
       let n = 0;
@@ -393,7 +410,12 @@
         tr.appendChild(el('td', null, [v.modelo, v.cor].filter(Boolean).join(' · ') || '—'));
         const tdc = el('td'); const sc = el('span', 'td-fotos'); sc.appendChild(ic(v.categoria === 'motos' ? 'moto' : v.categoria === 'carros' ? 'carro' : 'outros', 'p')); sc.appendChild(document.createTextNode(CAT[v.categoria] || v.categoria)); tdc.appendChild(sc); tr.appendChild(tdc);
         const tdf = el('td'); const sf = el('span', 'td-fotos'); sf.appendChild(ic('foto', 'p')); sf.appendChild(document.createTextNode(String(nf(v)))); tdf.appendChild(sf); tr.appendChild(tdf);
-        const td = el('td'); td.appendChild(etiqueta(k)); if (v.marcacao) td.appendChild(el('div', 'sub-sit', 'marcado pela gestão')); tr.appendChild(td);
+        const uf = ultimaFoto(v);
+        const tdd = el('td', 'td-data');
+        if (uf) { const t = new Date(uf); tdd.appendChild(el('div', 'd', t.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }))); tdd.appendChild(el('div', 'h', horaBR(uf))); }
+        else tdd.appendChild(el('span', 'suave', '—'));
+        tr.appendChild(tdd);
+        const td = el('td', 'td-sit'); td.appendChild(etiqueta(k)); if (v.marcacao) td.appendChild(el('div', 'sub-sit', 'marcado pela gestão')); tr.appendChild(td);
         const ts = el('td', 'td-seta'); ts.appendChild(ic('seta', 'p')); tr.appendChild(ts);
         const abrir = function () { marcarLinha(v.nro); abrirVeiculo(v); };
         tr.addEventListener('click', abrir);

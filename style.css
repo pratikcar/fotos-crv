@@ -491,7 +491,8 @@ body.com-gaveta .kpi .kpi-num { font-size: 24px; }
   .tabela-veiculos tr[data-nro] td:nth-child(3) { grid-column: 1 / -1; grid-row: 2; color: var(--suave); }
   .tabela-veiculos tr[data-nro] td:nth-child(4), .tabela-veiculos tr[data-nro] td.td-seta { display: none; }
   .tabela-veiculos tr[data-nro] td:nth-child(5) { grid-row: 3; grid-column: 1; }
-  .tabela-veiculos tr[data-nro] td:nth-child(6) { grid-row: 3; grid-column: 2 / -1; }
+  .tabela-veiculos tr[data-nro] td.td-sit { grid-row: 3; grid-column: 2 / -1; }
+  .tabela-veiculos tr[data-nro] td.td-data { grid-row: 4; grid-column: 1 / -1; display: flex; gap: 6px; font-size: 13px; color: var(--suave); }
 }
 .camera .miniaturas .x .ic { position: absolute; top: 12px; right: 12px; transform: none; }
 .nav-gaveta { box-shadow: 0 -30px 0 0 var(--fundo), 0 6px 10px -8px rgba(15, 23, 42, .4); }
@@ -731,3 +732,8 @@ html { scrollbar-gutter: stable; }
 .grupo-acoes .linha-btns { display: grid !important; grid-template-columns: 1fr; gap: 8px; margin: 0; }
 .grupo-acoes .linha-btns .btn { width: 100%; margin: 0 !important; justify-content: flex-start; white-space: normal; text-align: left; }
 .grupo-acoes .perigo-dir { margin-left: 0 !important; }
+
+/* coluna Data da foto */
+.td-data { white-space: nowrap; line-height: 1.25; }
+.td-data .d { font-weight: 600; }
+.td-data .h { font-size: 13px; color: var(--suave); }
